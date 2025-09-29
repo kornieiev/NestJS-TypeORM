@@ -30,7 +30,7 @@ export class ProfileController {
 
   @Post(':username/follow')
   @UseGuards(AuthGuard) // Используем AuthGuard для проверки авторизации пользователя
-  async followUser(
+  async followProfile(
     @User('id') currentUserId: number,
     @Param('username') profileUsername: string,
   ): Promise<ProfileResponseInterface> {
@@ -44,7 +44,7 @@ export class ProfileController {
 
   @Delete(':username/follow')
   @UseGuards(AuthGuard) // Используем AuthGuard для проверки авторизации пользователя
-  async unfollowUser(
+  async unfollowProfile(
     @User('id') currentUserId: number,
     @Param('username') profileUsername: string,
   ): Promise<ProfileResponseInterface> {

@@ -4,15 +4,15 @@ import { ProfileResponseInterface } from './types/profileResponse.interface';
 import { InjectRepository } from '@nestjs/typeorm';
 import { UserEntity } from '@app/user/user.entity';
 import { Repository } from 'typeorm';
-import { FollowsEntity } from './entities/follow.entity';
+import { FollowEntity } from './entities/follow.entity';
 
 @Injectable()
 export class ProfileService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
-    @InjectRepository(FollowsEntity)
-    private readonly followsRepository: Repository<FollowsEntity>,
+    @InjectRepository(FollowEntity)
+    private readonly followsRepository: Repository<FollowEntity>,
   ) {}
   async getProfile(
     currentUserId: number,
@@ -22,12 +22,20 @@ export class ProfileService {
       where: { username: profileUsername },
       // select: ['id', 'username', 'bio', 'image'],
     });
+    console.log('🚀 ~ ProfileService ~ getProfile ~ user:', user);
 
     if (!user) {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
 
-    return { ...user, following: false };
+    const follow = await this.followsRepository.findOne({
+      where: {
+        followerId: currentUserId,
+        followingId: user.id,
+      },
+    });
+
+    return { ...user, following: Boolean(follow) };
   }
 
   async followProfile(
@@ -65,7 +73,7 @@ export class ProfileService {
     // Если подписки нет, то создаем новую подписку
     if (!follow) {
       // Создаем новую сущность подписки
-      const followToCreate = new FollowsEntity();
+      const followToCreate = new FollowEntity();
       followToCreate.followerId = currentUserId;
       followToCreate.followingId = user.id;
       // и сохраняем ее в базе данных
@@ -84,7 +92,50 @@ export class ProfileService {
   async unfollowProfile(
     currentUserId: number,
     profileUsername: string,
-  ): Promise<UserEntity> {}
+  ): Promise<ProfileType> {
+    // Ищем пользователя по имени пользователя, чтобы получить его ID
+    const user = await this.userRepository.findOne({
+      where: { username: profileUsername },
+      // select: ['id', 'username', 'bio', 'image'],
+    });
+
+    // Если пользователь не найден, выбрасываем исключение
+    if (!user) {
+      throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+    }
+    // Логика для отписки на пользователя
+
+    // Проверяем, что текущий пользователь не пытается отписаться от себя
+    if (currentUserId === user.id) {
+      throw new HttpException(
+        'You cannot unfollow yourself',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // Проверяем, что текущий пользователь подписан на профиль
+    const follow = await this.followsRepository.findOne({
+      where: {
+        followerId: currentUserId,
+        followingId: user.id,
+      },
+    });
+
+    // Если подписки нет, выбрасываем исключение
+    if (!follow) {
+      throw new HttpException(
+        'You are not following this user',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    console.log('follow', follow);
+
+    // Удаляем подписку
+    await this.followsRepository.remove(follow);
+
+    return { ...user, following: false };
+  }
 
   buildProfileResponse(profile: ProfileType): ProfileResponseInterface {
     const { id, username, bio, image, following } = profile;
@@ -95,7 +146,6 @@ export class ProfileService {
         bio,
         image,
         following,
-        // following: false, // This should be determined based on the current user's following status
       },
     };
   }

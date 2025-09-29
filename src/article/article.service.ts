@@ -7,6 +7,7 @@ import { UserEntity } from '@app/user/user.entity';
 import { ArticlesResponseInterface } from './types/articlesResponse.interface';
 import slugify from 'slugify';
 import { randomUUID } from 'crypto';
+import { FollowEntity } from '@app/profile/entities/follow.entity';
 
 @Injectable()
 export class ArticleService {
@@ -16,6 +17,8 @@ export class ArticleService {
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
     private dataSource: DataSource,
+    @InjectRepository(FollowEntity)
+    private readonly followRepository: Repository<FollowEntity>,
   ) {}
 
   async findAll(
@@ -248,6 +251,43 @@ export class ArticleService {
     }
 
     return article;
+  }
+
+  // FEED: Get all articles for the current user
+  async getFeed(currentUserId: number, query: any): Promise<any> {
+    const follows = await this.followRepository.find({
+      where: { followerId: currentUserId },
+    });
+
+    if (follows.length === 0) {
+      return { articles: [], articlesCount: 0 }; // Если нет подписок, возвращаем пустой массив статей
+    }
+
+    const followingUserIds = follows.map((follow) => follow.followingId);
+
+    const queryBuilder = this.dataSource
+      .getRepository(ArticleEntity)
+      .createQueryBuilder('articles')
+      .leftJoinAndSelect('articles.author', 'author') // Для каждого поста получаем автора
+      .where('articles.authorId IN (:...followingUserIds)', {
+        followingUserIds,
+      }); // Получаем статьи только тех пользователей, на которых подписан текущий пользователь
+
+    queryBuilder.orderBy('articles.createdAt', 'DESC'); // Сортируем статьи по дате создания
+
+    const articlesCount = await queryBuilder.getCount(); // Вернет количество статей в базе данных
+
+    if (query.limit) {
+      queryBuilder.limit(query.limit); // Ограничиваем количество статей
+    }
+
+    if (query.offset) {
+      queryBuilder.offset(query.offset); // Устанавливаем смещение для пагинации
+    }
+
+    const articles = await queryBuilder.getMany(); // Вернет массив статей или пустой массив
+
+    return { articles, articlesCount };
   }
 
   buildArticleResponse(article: ArticleEntity): ArticlesResponseInterface {

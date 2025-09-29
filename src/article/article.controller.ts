@@ -29,8 +29,19 @@ export class ArticleController {
   async findAll(
     @User('id') currentUserId: number,
     @Query() query: any,
-  ): Promise<ArticlesResponseInterface> {
+  ): Promise<any> {
     return await this.articleService.findAll(currentUserId, query);
+  }
+
+  // FEED: Get all articles for the current user
+  @Get('feed')
+  @UseGuards(AuthGuard)
+  async getFeed(
+    @User('id') currentUserId: number,
+    @Query() query: any,
+  ): Promise<ArticlesResponseInterface> {
+    console.log('query', query);
+    return await this.articleService.getFeed(currentUserId, query);
   }
 
   @Post()
